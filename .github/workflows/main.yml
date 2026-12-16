@@ -35,21 +35,17 @@ jobs:
           set -e
 
           if [ ! -f settings.gradle ] && [ ! -f settings.gradle.kts ]; then
-            echo "ERROR: Android Gradle project not found"
-            exit 1
-          fi
-
-          if [ ! -f gradlew ]; then
-            echo "ERROR: gradlew not found"
+            echo "ERROR: settings.gradle not found"
             exit 1
           fi
 
           if [ ! -d app ]; then
-            echo "ERROR: app directory not found"
+            echo "ERROR: app folder not found"
             exit 1
           fi
 
-          echo "Project structure verified"
+          echo "Project files verified"
+          
 
       # 3. Ensure Environment Template Exists
       - name: Ensure Environment Template Exists
@@ -134,17 +130,22 @@ jobs:
           cp "$GITHUB_WORKSPACE/debug.keystore" \
             "$HOME/.android/debug.keystore"
 
+
       # 11. Build KIKO AI APK
       - name: Build KIKO AI APK
         shell: bash
         run: |
           set -e
 
-          chmod +x ./gradlew
+          if [ -f ./gradlew ]; then
+            chmod +x ./gradlew
+            ./gradlew --no-daemon clean assembleDebug
+          else
+            echo "Gradle wrapper missing. Using installed Gradle."
+            gradle --no-daemon clean assembleDebug
+          fi
 
-          ./gradlew --no-daemon clean assembleDebug
-
-          echo "KIKO AI APK Build Completed"
+          echo "KIKO AI Build Completed"
 
       # 12. Verify APK Exists
       - name: Verify APK Exists

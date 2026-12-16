@@ -89,6 +89,32 @@ jobs:
         run: |
           gradle assembleDebug --no-daemon --stacktrace
 
+      - name: Get APK SHA-1 and SHA-256
+        if: steps.collect.outputs.apk_count != '0' && steps.collect.outputs.apk_count != ''
+        shell: bash
+        run: |
+          APKSIGNER=$(find "$ANDROID_HOME/build-tools" -type f -name apksigner | sort -V | tail -n 1)
+
+          if [ -z "$APKSIGNER" ]; then
+            echo "::error::apksigner not found"
+            exit 1
+          fi
+
+          shopt -s nullglob
+          APKS=("$GITHUB_WORKSPACE"/output/*.apk)
+
+          if [ ${#APKS[@]} -eq 0 ]; then
+            echo "::error::No APK found"
+            exit 1
+          fi
+
+          for APK in "${APKS[@]}"; do
+            echo "================================"
+            echo "APK: $(basename "$APK")"
+            "$APKSIGNER" verify --print-certs "$APK"
+            echo "================================"
+          done
+
       # 10. Upload APK
       - name: Upload APK
         uses: actions/upload-artifact@v4

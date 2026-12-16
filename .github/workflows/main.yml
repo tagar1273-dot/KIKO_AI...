@@ -100,7 +100,7 @@ jobs:
           fi
 
           shopt -s nullglob
-          APKS=("$GITHUB_WORKSPACE"/output/*.apk)
+          APKS=(${GITHUB_WORKSPACE}/apk/debug/*.apk")
 
           if [ ${#APKS[@]} -eq 0 ]; then
             echo "::error::No APK found"

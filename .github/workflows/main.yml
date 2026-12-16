@@ -85,36 +85,39 @@ jobs:
             -dname "CN=Android Debug,O=Android,C=US"
 
       # 9. Build KIKO AI APK
-      - name: Build KIKO AI
-        run: |
-          gradle assembleDebug --no-daemon --stacktrace
-
+      - 
       - name: Get APK SHA-1 and SHA-256
         shell: bash
         run: |
-          APKSIGNER=$(find "$ANDROID_HOME/build-tools" -type f -name apksigner | sort -V | tail -n 1)
+          set -euo pipefail
 
-          if [ -z "$APKSIGNER" ]; then
-            echo "::error::apksigner not found"
+          APK_DIR="app/build/outputs/apk/debug"
+
+          if [ ! -d "$APK_DIR" ]; then
+            echo "ERROR: APK directory not found"
+            find app/build/outputs -type f || true
             exit 1
           fi
 
-          shopt -s nullglob
-          APKS=(${GITHUB_WORKSPACE}/"build/outputs/debug/*.apk")
+          mapfile -t APKS < <(find "$APK_DIR" -maxdepth 1 -name "*.apk" -type f)
 
-          if [ ${#APKS[@]} -eq 0 ]; then
-            echo "::error::No APK found"
+          if [ "${#APKS[@]}" -eq 0 ]; then
+            echo "ERROR: No APK found"
             exit 1
           fi
 
           for APK in "${APKS[@]}"; do
-            echo "================================"
-            echo "APK: $(basename "$APK")"
-            "$APKSIGNER" verify --print-certs "$APK"
-            echo "================================"
+            echo "APK: $APK"
+            echo "SHA-1:"
+            sha1sum "$APK"
+            echo "SHA-256:"
+            sha256sum "$APK"
+
+            "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --print-certs "$APK"
           done
 
       # 10. Upload APK
+     
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:

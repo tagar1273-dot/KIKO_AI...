@@ -1,0 +1,47 @@
+{
+  "project_info": {
+    "project_number": "1087406231335",
+    "project_id": "kiko-ai-7f549",
+    "storage_bucket": "kiko-ai-7f549.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:1087406231335:android:1890f6023c454ae6c42302",
+        "android_client_info": {
+          "package_name": "com.aistudio.kikoai.kxmvzt"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "1087406231335-11498flul88mdi7d65d0u5npstu1pjam.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.aistudio.kikoai.kxmvzt",
+            "certificate_hash": "929acd3f185c7d07baf719c0279f15726359a662"
+          }
+        },
+        {
+          "client_id": "1087406231335-ej8b2vogpvjgsjf9serjfle68b44ai1u.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyAeRXPpQZ0TFYhBtrNjKWiSm8tOnysut8M"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "1087406231335-ej8b2vogpvjgsjf9serjfle68b44ai1u.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

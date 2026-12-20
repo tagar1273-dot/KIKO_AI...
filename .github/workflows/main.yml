@@ -1,4 +1,3 @@
-
 name: Build KIKO AI APK
 
 on:
@@ -23,71 +22,52 @@ jobs:
       ANDROID_SDK_ROOT: /usr/local/lib/android/sdk
 
     steps:
-
-      # 1. Checkout Repository
       - name: Checkout Repository
         uses: actions/checkout@v4
 
-      # 2. Check Project Files
-      - name: Check Project Files
+      - name: Check Project Structure
         shell: bash
         run: |
           set -e
 
+          test -d app || {
+            echo "ERROR: app folder missing"
+            exit 1
+          }
+
           if [ ! -f settings.gradle ] && [ ! -f settings.gradle.kts ]; then
-            echo "ERROR: settings.gradle not found"
+            echo "ERROR: Gradle settings file missing"
             exit 1
           fi
 
-          if [ ! -d app ]; then
-            echo "ERROR: app folder not found"
+          if [ ! -f gradlew ]; then
+            echo "ERROR: Gradle wrapper missing"
             exit 1
           fi
 
-          echo "Project files verified"
-          
-
-      # 3. Ensure Environment Template Exists
-      - name: Ensure Environment Template Exists
-        shell: bash
-        run: |
-          if [ ! -f .env.example ]; then
-            touch .env.example
+          if [ ! -f gradle/wrapper/gradle-wrapper.properties ]; then
+            echo "ERROR: Gradle wrapper properties missing"
+            exit 1
           fi
 
-      # 4. Setup Java 17
+          echo "Project structure verified."
+
       - name: Setup Java 17
         uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '17'
-          cache: gradle
 
-      # 5. Locate Android SDK Manager
-      - name: Locate Android SDK Manager
-        shell: bash
-        run: |
-          set -e
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@v3
 
-          SDKMANAGER=$(find "$ANDROID_HOME" \
-            -type f -name sdkmanager | head -n 1)
-
-          if [ -z "$SDKMANAGER" ]; then
-            echo "ERROR: sdkmanager not found"
-            exit 1
-          fi
-
-          echo "$(dirname "$SDKMANAGER")" >> "$GITHUB_PATH"
-
-      # 6. Accept Android Licenses
       - name: Accept Android Licenses
         shell: bash
         run: |
-          set +o pipefail
+          set -e
           yes | sdkmanager --licenses || true
 
-      # 7. Install Android SDK
-      - name: Install Android SDK
+      - name: Install Android SDK Components
         shell: bash
         run: |
           set -e
@@ -97,93 +77,68 @@ jobs:
             "platforms;android-36" \
             "build-tools;36.0.0"
 
-      # 8. Setup Gradle
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v4
-        with:
-          gradle-version: '9.3.1'
 
-      # 9. Generate Debug Keystore
-      - name: Generate Debug Keystore
+      - name: Check Gradle Version
+        shell: bash
+        run: |
+          chmod +x ./gradlew
+          ./gradlew --version
+
+      - name: Build KIKO AI Debug APK
         shell: bash
         run: |
           set -e
 
-          keytool -genkeypair -v \
-            -keystore "$GITHUB_WORKSPACE/debug.keystore" \
-            -storepass android \
-            -alias androiddebugkey \
-            -keypass android \
-            -keyalg RSA \
-            -keysize 2048 \
-            -validity 10000 \
-            -dname "CN=Android Debug,O=Android,C=US"
+          ./gradlew \
+            --no-daemon \
+            --stacktrace \
+            clean \
+            assembleDebug
 
-      # 10. Configure Debug Keystore
-      - name: Configure Debug Keystore
+      - name: Verify APK
         shell: bash
         run: |
           set -e
 
-          mkdir -p "$HOME/.android"
+          APK_DIR="app/build/outputs/apk"
 
-          cp "$GITHUB_WORKSPACE/debug.keystore" \
-            "$HOME/.android/debug.keystore"
+          mapfile -t APKS < <(
+            find "$APK_DIR" -type f -name "*.apk"
+          )
 
-
-      # 11. Build KIKO AI APK
-      - name: Build KIKO AI APK
-        shell: bash
-        run: |
-          set -e
-
-          if [ -f ./gradlew ]; then
-            chmod +x ./gradlew
-            ./gradlew --no-daemon clean assembleDebug
-          else
-            echo "Gradle wrapper missing. Using installed Gradle."
-            gradle --no-daemon clean assembleDebug
-          fi
-
-          echo "KIKO AI Build Completed"
-
-      # 12. Verify APK Exists
-      - name: Verify APK Exists
-        shell: bash
-        run: |
-          set -e
-
-          APK_DIR="app/build/outputs/apk/debug"
-
-          if [ ! -d "$APK_DIR" ]; then
-            echo "ERROR: APK directory not found"
-            exit 1
-          fi
-
-          find "$APK_DIR" -type f -name "*.apk"
-
-          if ! find "$APK_DIR" -type f -name "*.apk" | grep -q .; then
+          if [ "${#APKS[@]}" -eq 0 ]; then
             echo "ERROR: APK not generated"
             exit 1
           fi
 
-      # 13. Get APK SHA-1 and SHA-256
+          for APK in "${APKS[@]}"; do
+            echo "APK FOUND: $APK"
+            ls -lh "$APK"
+          done
+
       - name: Get APK SHA-1 and SHA-256
         shell: bash
         run: |
           set -euo pipefail
 
-          APK_DIR="app/build/outputs/apk/debug"
+          APK_DIR="app/build/outputs/apk"
 
-          mapfile -t APKS < <(
-            find "$APK_DIR" -maxdepth 1 -type f -name "*.apk"
-          )
+          APKSIGNER=$(find "$ANDROID_HOME/build-tools" \
+            -type f -name apksigner | sort -V | tail -n 1)
 
-          for APK in "${APKS[@]}"; do
+          if [ -z "$APKSIGNER" ]; then
+            echo "ERROR: apksigner not found"
+            exit 1
+          fi
 
-            echo "================================"
+          find "$APK_DIR" -type f -name "*.apk" |
+          while IFS= read -r APK; do
+
+            echo "=============================="
             echo "APK: $APK"
-            echo "================================"
+            echo "=============================="
 
             echo "SHA-1:"
             sha1sum "$APK"
@@ -191,25 +146,20 @@ jobs:
             echo "SHA-256:"
             sha256sum "$APK"
 
-            echo "APK Signing Certificate:"
-
-            "$ANDROID_HOME/build-tools/36.0.0/apksigner" \
-              verify --verbose --print-certs "$APK"
+            echo "SIGNING CERTIFICATE:"
+            "$APKSIGNER" verify --verbose --print-certs "$APK"
 
           done
 
-      # 14. Upload APK
-      - name: Upload APK
+      - name: Upload KIKO AI APK
         uses: actions/upload-artifact@v4
         with:
           name: KIKO-AI-APK
-          path: app/build/outputs/apk/debug/*.apk
+          path: app/build/outputs/apk/**/*.apk
           if-no-files-found: error
           retention-days: 30
 
-      # 15. Build Success
       - name: Build Success
-        shell: bash
         run: |
           echo "================================"
           echo "KIKO AI APK BUILD SUCCESSFUL"

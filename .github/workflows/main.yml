@@ -1,12 +1,15 @@
+
 name: Build KIKO AI APK
 
 on:
   push:
-    branches: [main, master]
-
+    branches:
+      - main
+      - master
   pull_request:
-    branches: [main, master]
-
+    branches:
+      - main
+      - master
   workflow_dispatch:
 
 permissions:
@@ -17,40 +20,48 @@ jobs:
     name: Build KIKO AI APK
     runs-on: ubuntu-latest
 
-    env:
-      ANDROID_HOME: /usr/local/lib/android/sdk
-      ANDROID_SDK_ROOT: /usr/local/lib/android/sdk
-
     steps:
       - name: Checkout Repository
         uses: actions/checkout@v4
 
-      - name: Check Project Structure
+      - name: Locate Gradle Wrapper
+        id: project
         shell: bash
         run: |
           set -e
 
-          test -d app || {
-            echo "ERROR: app folder missing"
-            exit 1
-          }
+          echo "Searching for gradlew..."
 
-          if [ ! -f settings.gradle ] && [ ! -f settings.gradle.kts ]; then
-            echo "ERROR: Gradle settings file missing"
-            exit 1
-          fi
+          WRAPPER=$(find . \
+            -type f \
+            -name gradlew \
+            -not -path './.git/*' \
+            -print -quit)
 
-          if [ ! -f gradlew ]; then
-            echo "ERROR: Gradle wrapper missing"
+          if [ -z "$WRAPPER" ]; then
+            echo "ERROR: gradlew file not found"
             exit 1
           fi
 
-          if [ ! -f gradle/wrapper/gradle-wrapper.properties ]; then
-            echo "ERROR: Gradle wrapper properties missing"
+          PROJECT_DIR=$(dirname "$WRAPPER")
+
+          if [ ! -f "$PROJECT_DIR/gradle/wrapper/gradle-wrapper.properties" ]; then
+            echo "ERROR: gradle-wrapper.properties missing"
             exit 1
           fi
 
-          echo "Project structure verified."
+          if [ ! -f "$PROJECT_DIR/gradle/wrapper/gradle-wrapper.jar" ]; then
+            echo "ERROR: gradle-wrapper.jar missing"
+            exit 1
+          fi
+
+          PROJECT_ROOT="$GITHUB_WORKSPACE/$PROJECT_DIR"
+
+          echo "root=$PROJECT_ROOT" >> "$GITHUB_OUTPUT"
+
+          echo "Gradle project found: $PROJECT_ROOT"
+
+          chmod +x "$WRAPPER"
 
       - name: Setup Java 17
         uses: actions/setup-java@v4
@@ -61,106 +72,50 @@ jobs:
       - name: Setup Android SDK
         uses: android-actions/setup-android@v3
 
-      - name: Accept Android Licenses
-        shell: bash
-        run: |
-          set -e
-          yes | sdkmanager --licenses || true
-
       - name: Install Android SDK Components
-        shell: bash
         run: |
-          set -e
-
-          sdkmanager \
+          sdkmanager --install \
             "platform-tools" \
             "platforms;android-36" \
             "build-tools;36.0.0"
 
-      - name: Setup Gradle
-        uses: gradle/actions/setup-gradle@v4
+      - name: Accept Android Licenses
+        run: yes | sdkmanager --licenses || true
 
-      - name: Check Gradle Version
-        shell: bash
+      - name: Verify Gradle Wrapper
+        working-directory: ${{ steps.project.outputs.root }}
         run: |
           chmod +x ./gradlew
           ./gradlew --version
 
       - name: Build KIKO AI Debug APK
-        shell: bash
+        working-directory: ${{ steps.project.outputs.root }}
         run: |
-          set -e
-
-          ./gradlew \
-            --no-daemon \
-            --stacktrace \
-            clean \
-            assembleDebug
+          ./gradlew --no-daemon --stacktrace clean assembleDebug
 
       - name: Verify APK
-        shell: bash
+        working-directory: ${{ steps.project.outputs.root }}
         run: |
           set -e
 
-          APK_DIR="app/build/outputs/apk"
+          APK=$(find . \
+            -type f \
+            -path '*/build/outputs/apk/debug/*.apk' \
+            -print -quit)
 
-          mapfile -t APKS < <(
-            find "$APK_DIR" -type f -name "*.apk"
-          )
-
-          if [ "${#APKS[@]}" -eq 0 ]; then
-            echo "ERROR: APK not generated"
+          if [ -z "$APK" ]; then
+            echo "ERROR: APK was not generated"
             exit 1
           fi
 
-          for APK in "${APKS[@]}"; do
-            echo "APK FOUND: $APK"
-            ls -lh "$APK"
-          done
-
-      - name: Get APK SHA-1 and SHA-256
-        shell: bash
-        run: |
-          set -euo pipefail
-
-          APK_DIR="app/build/outputs/apk"
-
-          APKSIGNER=$(find "$ANDROID_HOME/build-tools" \
-            -type f -name apksigner | sort -V | tail -n 1)
-
-          if [ -z "$APKSIGNER" ]; then
-            echo "ERROR: apksigner not found"
-            exit 1
-          fi
-
-          find "$APK_DIR" -type f -name "*.apk" |
-          while IFS= read -r APK; do
-
-            echo "=============================="
-            echo "APK: $APK"
-            echo "=============================="
-
-            echo "SHA-1:"
-            sha1sum "$APK"
-
-            echo "SHA-256:"
-            sha256sum "$APK"
-
-            echo "SIGNING CERTIFICATE:"
-            "$APKSIGNER" verify --verbose --print-certs "$APK"
-
-          done
+          echo "APK successfully generated:"
+          ls -lh "$APK"
 
       - name: Upload KIKO AI APK
         uses: actions/upload-artifact@v4
         with:
           name: KIKO-AI-APK
-          path: app/build/outputs/apk/**/*.apk
+          path: |
+            **/build/outputs/apk/debug/*.apk
           if-no-files-found: error
-          retention-days: 30
-
-      - name: Build Success
-        run: |
-          echo "================================"
-          echo "KIKO AI APK BUILD SUCCESSFUL"
-          echo "================================"
+          retention-days: 14
